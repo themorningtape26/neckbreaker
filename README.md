@@ -3,7 +3,7 @@
 A single-file, no-dependency fretboard practice tool for extended-range metal guitar. It's built for a phone on a music stand: open `index.html` and play.
 
 ## What it does
-- **Rigs:** Ibanez Alpha 8 (F# standard), Schecter Hellraiser 7 (B standard) and a 5-string bass (B standard), plus 6-string tunings.
+- **Rigs:** Ibanez Alpha 8 (F# standard), Schecter Hellraiser 7 (B standard), Dean Razorback V 6-string (D standard or E standard) and a 5-string bass (B standard).
 - **Exotic scales across the neck:** harmonic minor, Phrygian dominant, Hungarian minor, Neapolitan minor and double harmonic.
   - Across the neck: one string nut to 24, 4s up the neck, octave stack, pedal ascent, 4nps diagonal, low-string climb.
   - In one position: 3nps positions 1–7 and linking position N to N+1.
