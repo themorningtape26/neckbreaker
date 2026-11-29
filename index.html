@@ -1,0 +1,859 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Neckbreaker</title>
+<style>
+  /* VOICE: rig-room utility, dark stage gear
+     IDEA: a fretboard practice amp — board lights the run as it plays
+     PICTURE: the fretboard itself, top of page
+     COLOUR/TYPE: near-black, amp orange root, cyan tones; mono UI
+     LAYOUT: rig → exotic positions → runs → board → controls/tab → scale/chord tools */
+  :root {
+    --bg:#0B0D10; --card:#14171B; --panel:#1B1F24; --line:#2c3138;
+    --text:#C7CCD1; --bright:#F2F0EC; --dim:#8a919b; --faint:#3a4048;
+    --orange:#FF7A2F; --cyan:#4FD1FF; --cyanText:#9BDCF5;
+  }
+  * { box-sizing:border-box; min-width:0; }
+  body {
+    margin:0; min-height:100vh; background:var(--bg); color:var(--text);
+    font-family:'JetBrains Mono', ui-monospace, Menlo, Consolas, monospace;
+    padding:18px 12px 60px; overflow-x:clip;
+  }
+  h1 {
+    font-family:'Oswald','Arial Narrow',Arial,sans-serif; font-weight:700;
+    font-size:clamp(24px,5vw,36px); color:var(--bright);
+    letter-spacing:.06em; text-transform:uppercase; margin:0;
+  }
+  .sub { font-size:13px; color:var(--dim); margin-top:4px; }
+  .card { background:var(--card); border:1px solid var(--line); border-radius:10px; padding:14px; margin-top:12px; }
+  .lbl { font-size:13px; color:var(--dim); display:block; margin-bottom:5px; }
+  select, input[type=range] { accent-color:var(--orange); }
+  select {
+    background:var(--panel); color:var(--bright); border:1px solid var(--line);
+    border-radius:8px; padding:10px; font-family:inherit; font-size:16px; width:100%; min-height:44px;
+  }
+  .grid { display:grid; gap:10px; grid-template-columns:repeat(auto-fit,minmax(150px,1fr)); }
+  .btn {
+    min-height:44px; padding:8px 14px; border-radius:8px; font-family:inherit; font-size:13px;
+    cursor:pointer; font-weight:600; background:var(--panel); color:var(--text);
+    border:1px solid var(--line);
+  }
+  .btn:focus-visible, select:focus-visible, .runcard:focus-visible { outline:2px solid var(--orange); outline-offset:2px; }
+  .btn.on { background:var(--cyan); color:var(--bg); }
+  .btn.play { background:var(--orange); color:var(--bg); border-color:var(--orange); min-width:96px; }
+  .btn.ex.on { background:var(--orange); border-color:var(--orange); color:var(--bg); }
+  .btn.pos { min-width:52px; padding:6px 8px; line-height:1.15; }
+  .btn.pos small { display:block; font-size:10px; opacity:.75; font-weight:400; }
+  .rig { background:var(--panel); color:var(--orange); border:1px solid #3a3f46; }
+  .rig.on { border-color:var(--orange); background:#2a1c13; color:var(--orange); }
+  .rowflex { display:flex; gap:8px; flex-wrap:wrap; align-items:center; }
+  .boardwrap { overflow-x:auto; padding:14px 8px; }
+  table { border-collapse:collapse; }
+  td { padding:4px 6px; border-right:1px solid #262b31; border-bottom:1px solid #101317; }
+  td.nut { border-right:3px solid #8b95a0; background:#101317; }
+  td.sname { border:none; font-size:12px; color:var(--dim); padding-right:8px; text-align:right; }
+  td.fnum { border:none; text-align:center; padding-top:6px; font-size:11px; color:var(--faint); }
+  td.fnum.mark { color:#8b95a0; }
+  td.fnum.oct { color:var(--orange); font-weight:700; }
+  .note {
+    width:30px; height:30px; border-radius:50%; margin:0 auto; position:relative;
+    display:flex; align-items:center; justify-content:center;
+    font-size:11px; font-weight:700; transition:transform .08s;
+  }
+  .note.root { background:var(--orange); color:var(--bg); box-shadow:0 0 10px rgba(255,122,47,.65); }
+  .note.tone { border:2px solid var(--cyan); color:var(--cyanText); }
+  .note.ghost { color:var(--faint); opacity:.5; }
+  .note.dimmed { opacity:.22; box-shadow:none; }
+  .note.chordlit { box-shadow:0 0 8px rgba(79,209,255,.55); }
+  .note.run { background:#17303b; border:2px solid var(--cyan); color:var(--bright); }
+  .note.run.rr { border-color:var(--orange); color:var(--orange); background:#2a1c13; }
+  .note.run sup { position:absolute; top:-7px; right:-8px; font-size:9px; line-height:1; background:var(--bg);
+    color:var(--dim); border:1px solid var(--line); border-radius:6px; padding:2px 3px; }
+  .note.run.now { background:var(--orange); color:var(--bg); border-color:var(--orange);
+    box-shadow:0 0 16px rgba(255,122,47,.95); transform:scale(1.18); }
+  @media (prefers-reduced-motion:reduce){ .note{transition:none} .note.run.now{transform:none} }
+  .runs { display:grid; grid-template-columns:repeat(auto-fill,minmax(170px,1fr)); gap:8px; }
+  .runcard { background:var(--panel); border:1px solid var(--line); border-radius:8px; padding:10px; cursor:pointer; text-align:left; font-family:inherit; color:var(--text); }
+  .runcard.on { border-color:var(--orange); background:#21170f; }
+  .runcard .nm { font-family:'Oswald',Arial,sans-serif; font-size:15px; font-weight:700; color:var(--bright); }
+  .runcard.on .nm { color:var(--orange); }
+  .runcard .sm { font-size:12px; color:var(--dim); margin-top:3px; }
+  .runcard .need { font-size:11px; color:var(--orange); margin-top:3px; }
+  .tip { font-size:14px; line-height:1.55; color:var(--text); margin:0 0 10px; }
+  .tip b { font-family:'Oswald',Arial,sans-serif; color:var(--orange); font-size:16px; letter-spacing:.02em; }
+  .src { font-size:12px; color:var(--dim); }
+  .warn { font-size:13px; color:var(--orange); margin-top:8px; }
+  pre.tab { background:var(--bg); border:1px solid var(--line); border-radius:8px; padding:12px; overflow-x:auto;
+    font-size:13px; line-height:1.45; color:var(--bright); margin:10px 0 0; }
+  .ctl { display:flex; flex-direction:column; gap:4px; }
+  .ctl output { color:var(--bright); font-size:14px; }
+  .chordgrid { display:grid; grid-template-columns:repeat(auto-fill,minmax(90px,1fr)); gap:8px; }
+  .chordcard { background:var(--panel); border:1px solid var(--line); border-radius:8px; padding:10px 8px; text-align:center; cursor:pointer; }
+  .chordcard.on { background:#1e2c34; border-color:var(--cyan); }
+  .chordcard .deg { font-size:11px; color:var(--dim); margin-bottom:4px; }
+  .chordcard .nm { font-family:'Oswald',Arial,sans-serif; font-size:15px; font-weight:700; color:var(--bright); }
+  .chordcard.on .nm { color:var(--cyan); }
+  .nochords { font-size:13px; color:var(--dim); }
+  details summary { cursor:pointer; color:var(--bright); font-size:14px; min-height:32px; }
+  .grp { font-size:11px; color:var(--dim); text-transform:uppercase; letter-spacing:.08em; margin:10px 0 6px; }
+  .bpmread { font-family:'Oswald',Arial,sans-serif; font-size:20px; color:var(--orange); min-width:64px; text-align:center; }
+  #tabs { display:none; }
+  .back { border-color:var(--orange); color:var(--orange); }
+  #transport { flex-wrap:nowrap; gap:6px; }
+  #transport .btn { padding:8px 10px; min-width:44px; flex:0 0 auto; }
+  #transport .btn.play { flex:1 1 auto; }
+
+  /* ---------- layout A: Sticky transport (thumb bar at the bottom) ---------- */
+  body.lay-a, body.lay-b, body.lay-c { padding-bottom:110px; }
+  body.lay-a #transport, body.lay-b #transport, body.lay-c #transport {
+    position:fixed; left:0; right:0; bottom:0; z-index:30; margin:0 !important;
+    background:var(--card); border-top:1px solid var(--line); padding:10px 12px calc(10px + env(safe-area-inset-bottom));
+    justify-content:center; box-shadow:0 -8px 24px rgba(0,0,0,.5);
+  }
+
+  /* ---------- layout B: Board-first (board pinned, sections in tabs) ---------- */
+  body.lay-b { display:flex; flex-direction:column; }
+  body.lay-b > * { order:10; }
+  body.lay-b > h1, body.lay-b > .sub { order:1; }
+  body.lay-b > #laybar { order:2; }
+  body.lay-b > .boardwrap { order:3; position:sticky; top:0; z-index:25; max-height:38vh; overflow:auto;
+    box-shadow:0 8px 20px rgba(0,0,0,.6); }
+  body.lay-b > #tabs { order:4; display:flex; margin-top:12px; }
+  body.lay-b > .tabbed { order:5; }
+  body.lay-b > #runpanel { order:6; }
+  body.lay-b > #rigcard { order:7; }
+  body.lay-b #tabs .btn { flex:1; }
+  body.lay-b .tabbed { display:none; }
+  body.lay-b .tabbed.show { display:block; }
+  /* short screens (phone in landscape): nothing pinned to the top, slimmer bottom bar */
+  @media (max-height:560px){
+    body.lay-b > .boardwrap { position:relative; max-height:none; box-shadow:none; }
+    body.lay-a, body.lay-b, body.lay-c { padding-bottom:70px; }
+    body.lay-a #transport, body.lay-b #transport, body.lay-c #transport { padding:6px 12px; }
+    body.lay-c #transport .btn { min-height:44px; font-size:16px; }
+    body.lay-c .bpmread { font-size:22px; }
+  }
+
+  /* ---------- layout C: Stomp (big targets, playing with a guitar on) ---------- */
+  body.lay-c .btn { min-height:56px; font-size:15px; padding:10px 16px; }
+  body.lay-c #transport .btn { min-width:52px; min-height:60px; font-size:20px; border-radius:12px; }
+  body.lay-c .bpmread { font-size:28px; min-width:52px; }
+  body.lay-c .note { width:36px; height:36px; font-size:12px; }
+  body.lay-c td { padding:5px 7px; }
+  body.lay-c .runcard .nm { font-size:18px; }
+  body.lay-c .tip { font-size:16px; }
+  body.lay-c h1 { font-size:22px; }
+  body.lay-c .sub { display:none; }
+</style>
+</head>
+<body>
+<h1>Neckbreaker</h1>
+<div class="sub">Ibanez Alpha 8 · F# standard first · runs from the practice library</div>
+
+<div class="card rowflex" id="laybar">
+  <span class="lbl" style="margin:0 4px 0 0">Layout</span>
+  <button class="btn" data-lay="" onclick="setLayout('')">Classic</button>
+  <button class="btn" data-lay="lay-a" onclick="setLayout('lay-a')">A · Thumb bar</button>
+  <button class="btn" data-lay="lay-b" onclick="setLayout('lay-b')">B · Board-first</button>
+  <button class="btn" data-lay="lay-c" onclick="setLayout('lay-c')">C · Stomp</button>
+</div>
+
+<div class="card rowflex" id="rigcard">
+  <span class="lbl" style="margin:0 4px 0 0">Rig</span>
+  <button class="btn rig" id="rig1" onclick="applyRig(1)">Ibanez Alpha 8 — F# Std</button>
+  <button class="btn rig" id="rig0" onclick="applyRig(0)">Schecter Hellraiser 7 — B Std</button>
+  <button class="btn rig" id="rig2" onclick="applyRig(2)">StingRay 5 — B Std</button>
+</div>
+
+<div class="rowflex" id="tabs">
+  <button class="btn" data-tab="ex" onclick="setTab('ex')">Exotic</button>
+  <button class="btn" data-tab="blues" onclick="setTab('blues')">Blues</button>
+  <button class="btn" data-tab="runs" onclick="setTab('runs')">Runs</button>
+  <button class="btn" data-tab="scale" onclick="setTab('scale')">Scale &amp; chords</button>
+</div>
+
+<div class="card tabbed" data-tab="ex">
+  <span class="lbl">Exotic scales — built for the current rig and key</span>
+  <div class="rowflex" id="exScales"></div>
+  <div class="grp">Across the neck</div>
+  <div class="rowflex" id="exPatsNeck"></div>
+  <div class="grp">In one position</div>
+  <div class="rowflex" id="exPatsBox"></div>
+  <div class="rowflex" id="exPos" style="margin-top:8px"></div>
+  <div class="rowflex" style="margin-top:12px"><button class="btn back" onclick="selectRun(null)">✕ Scale view (no run)</button></div>
+</div>
+
+<div class="card tabbed" data-tab="blues">
+  <span class="lbl">Blues — built for the current rig and key</span>
+  <div class="grp">Rhythm</div>
+  <div class="rowflex" id="bluesRhythm"></div>
+  <div class="grp">Lead, across the neck</div>
+  <div class="rowflex" id="bluesLead"></div>
+  <div class="rowflex" style="margin-top:12px"><button class="btn back" onclick="selectRun(null)">✕ Scale view (no run)</button></div>
+</div>
+
+<div class="card tabbed" data-tab="runs">
+  <span class="lbl">Practice runs — pick one, then play</span>
+  <div id="runs" class="runs"></div>
+</div>
+
+<div class="card boardwrap"><table id="board"></table></div>
+
+<div class="card" id="runpanel">
+  <div id="runinfo"></div>
+  <div class="rowflex" id="transport" style="margin-top:6px">
+    <button class="btn play" id="bPlay">▶ Play</button>
+    <button class="btn" id="bPrev" aria-label="Previous note">◀</button>
+    <button class="btn" id="bNext" aria-label="Next note">▶|</button>
+    <button class="btn" id="bSlow" aria-label="Slower">−</button>
+    <span class="bpmread" id="bpmRead"></span>
+    <button class="btn" id="bFast" aria-label="Faster">+</button>
+  </div>
+  <div class="rowflex" style="margin-top:8px">
+    <button class="btn" id="bLoop">Loop</button>
+    <button class="btn" id="bDir">Up &amp; back</button>
+    <button class="btn" id="bDist">Distortion</button>
+    <button class="btn" id="bClick">Click</button>
+  </div>
+  <div class="grid" style="margin-top:12px">
+    <label class="ctl"><span class="lbl">Tempo <output id="oBpm"></output> bpm</span>
+      <input type="range" id="bpm" min="40" max="220" step="2"></label>
+    <label class="ctl"><span class="lbl">Notes per beat</span>
+      <select id="subdiv"><option value="2">2 — 8ths</option><option value="3">3 — triplets</option>
+      <option value="4">4 — 16ths</option><option value="6">6 — sextuplets</option></select></label>
+  </div>
+  <div id="runwarn" class="warn"></div>
+  <div class="rowflex" style="margin-top:12px;justify-content:space-between">
+    <span class="lbl" style="margin:0">Tab (current tuning and key)</span>
+    <button class="btn" id="bCopy">Copy tab</button>
+  </div>
+  <pre class="tab" id="tab"></pre>
+</div>
+
+<div class="card tabbed" data-tab="scale">
+  <div class="grid">
+    <div><span class="lbl">Instrument</span><select id="inst" onchange="onInst()"></select></div>
+    <div><span class="lbl">Tuning</span><select id="tuning" onchange="clearChord();autoFrets();render()"></select></div>
+    <div><span class="lbl">Root / key (transposes the run)</span><select id="root" onchange="clearChord();autoFrets();render()"></select></div>
+    <div><span class="lbl">Scale</span><select id="scale" onchange="clearChord();autoFrets();render()"></select></div>
+    <div><span class="lbl">Frets</span><select id="frets" onchange="render()">
+      <option>0–12</option><option>5–17</option><option>12–24</option><option selected>Full 24</option>
+    </select></div>
+  </div>
+  <div class="rowflex" style="margin-top:12px">
+    <button id="bFlats" class="btn" onclick="flats=!flats;render()">♭ Flats</button>
+    <button id="bDeg" class="btn" onclick="degrees=!degrees;render()">Degrees</button>
+    <button id="bAll" class="btn" onclick="showAll=!showAll;render()">All notes</button>
+    <button id="bOff" class="btn" onclick="selectRun(null)">Scale view (no run)</button>
+  </div>
+</div>
+
+<div class="card tabbed" data-tab="scale">
+  <div class="rowflex" style="margin-bottom:12px">
+    <span class="lbl" style="margin:0">Chords in scale</span>
+    <button id="bTri" class="btn on" onclick="setMode('tri')">Triads</button>
+    <button id="bSev" class="btn" onclick="setMode('sev')">7th chords</button>
+    <button id="bClr" class="btn" style="display:none" onclick="clearChord();render()">Clear highlight</button>
+  </div>
+  <div id="chords" class="chordgrid"></div>
+</div>
+
+<div class="card tabbed" data-tab="scale">
+  <div class="rowflex" style="margin-bottom:12px">
+    <span class="lbl" style="margin:0">Secondary dominants</span>
+    <button id="bSecDom" class="btn" onclick="toggleSecondaryDominants()">Show V7 targets</button>
+  </div>
+  <div id="secdom" class="chordgrid"></div>
+</div>
+
+<script>
+const SHARP=["C","C#","D","D#","E","F","F#","G","G#","A","A#","B"];
+const FLAT =["C","Db","D","Eb","E","F","Gb","G","Ab","A","Bb","B"];
+const DEG  =["1","♭2","2","♭3","3","4","♭5","5","♭6","6","♭7","7"];
+const ROMAN=["I","II","III","IV","V","VI","VII"];
+const MARKERS=new Set([3,5,7,9,15,17,19,21]);
+
+const TUNINGS={
+  guitar6:{label:"6-String Guitar",options:{
+    "Standard E":[4,9,2,7,11,4],"Drop D":[2,9,2,7,11,4],
+    "Standard D":[2,7,0,5,9,2],"Drop C":[0,7,0,5,9,2]}},
+  guitar7:{label:"7-String Guitar",options:{
+    "Standard B":[11,4,9,2,7,11,4],"Drop A":[9,4,9,2,7,11,4]}},
+  guitar8:{label:"8-String Guitar",options:{
+    "Standard F#":[6,11,4,9,2,7,11,4],"Drop E":[4,11,4,9,2,7,11,4]}},
+  bass4:{label:"4-String Bass",options:{
+    "Standard E":[4,9,2,7],"Drop D":[2,9,2,7]}},
+  bass5:{label:"5-String Bass",options:{
+    "Standard B":[11,4,9,2,7]}},
+};
+// MIDI number of the lowest string, for playback octave
+const LOWMIDI={guitar6:{"Standard E":40,"Drop D":38,"Standard D":38,"Drop C":36},
+  guitar7:{"Standard B":35,"Drop A":33},guitar8:{"Standard F#":30,"Drop E":28},
+  bass4:{"Standard E":28,"Drop D":26},bass5:{"Standard B":23}};
+const RIGS=[
+  {inst:"guitar7",tuning:"Standard B",root:11},
+  {inst:"guitar8",tuning:"Standard F#",root:6},
+  {inst:"bass5",tuning:"Standard B",root:11},
+];
+const SCALES={
+  "Diatonic Modes":{
+    "Ionian (Major)":[0,2,4,5,7,9,11],"Dorian":[0,2,3,5,7,9,10],
+    "Phrygian":[0,1,3,5,7,8,10],"Lydian":[0,2,4,6,7,9,11],
+    "Mixolydian":[0,2,4,5,7,9,10],"Aeolian (Natural Minor)":[0,2,3,5,7,8,10],
+    "Locrian":[0,1,3,5,6,8,10]},
+  "Minor Variants":{
+    "Harmonic Minor":[0,2,3,5,7,8,11],"Melodic Minor":[0,2,3,5,7,9,11]},
+  "Pentatonic / Blues":{
+    "Minor Pentatonic":[0,3,5,7,10],"Major Pentatonic":[0,2,4,7,9],
+    "Blues":[0,3,5,6,7,10]},
+  "Symmetric":{
+    "Whole Tone":[0,2,4,6,8,10],"Diminished (H-W)":[0,1,3,4,6,7,9,10],
+    "Diminished (W-H)":[0,2,3,5,6,8,9,11]},
+  "Neoclassical / Exotic":{
+    "Phrygian Dominant":[0,1,4,5,7,8,10],"Hungarian Minor":[0,2,3,6,7,8,11],
+    "Neapolitan Minor":[0,1,3,5,7,8,11],"Double Harmonic":[0,1,4,5,7,8,11]},
+};
+const TRIADS={"4,7":"","3,7":"m","3,6":"°","4,8":"+"};
+const SEVENTHS={"4,7,11":"maj7","4,7,10":"7","3,7,10":"m7","3,6,10":"m7♭5",
+  "3,6,9":"°7","3,7,11":"m(maj7)","4,8,11":"maj7♯5","4,8,10":"7♯5","4,6,10":"7♭5"};
+const RANGES={"0–12":[0,12],"5–17":[5,17],"12–24":[12,24],"Full 24":[0,24]};
+
+/* ---------- exotic multi-position patterns (generated for the current rig/key) ---------- */
+const EXOTIC=["Harmonic Minor","Phrygian Dominant","Hungarian Minor","Neapolitan Minor","Double Harmonic"];
+const nn=i=>names()[((i%12)+12)%12];
+const EX_NOTE={
+  "Harmonic Minor":r=>"Sound: the ♭6 → 7 jump ("+nn(r+8)+"–"+nn(r+11)+", an augmented 2nd). Land phrases on the 7 ("+nn(r+11)+") and resolve up to the root.",
+  "Phrygian Dominant":r=>"Sound: ♭2 ("+nn(r+1)+") against a major 3rd ("+nn(r+4)+"). It's mode 5 of "+nn(r+5)+" harmonic minor — same notes, so these shapes are that scale's shapes started from a different note. Chug the open root and hit the ♭2 and 3; resolve lines to "+nn(r+5)+"m.",
+  "Hungarian Minor":r=>"Sound: harmonic minor with a ♯4 ("+nn(r+6)+"). Two augmented 2nds, ♭3–♯4 and ♭6–7, so it's even more lopsided under the fingers.",
+  "Neapolitan Minor":r=>"Sound: harmonic minor with a ♭2 ("+nn(r+1)+"). Phrygian darkness plus the leading tone ("+nn(r+11)+").",
+  "Double Harmonic":r=>"Sound: ♭2/3 and ♭6/7. Both halves are the same shape a 5th apart, so any lick on the lower half moves up a 5th unchanged.",
+};
+const BLUES_SRC={
+  shuffle:"Ted Greene, Chord Chemistry Ch18 (blues progressions) · Guitar Comping — Blues in F, Blues in Twelve Keys p18–23",
+  minshuffle:"Guitar Comping — Minor Blues · Ted Greene, Chord Chemistry Ch18",
+  pentaneck:"Exercises_Scales — pentatonic.pdf · Jimi Hendrix — Blues (tab book)",
+  bluesone:"Jimi Hendrix — Blues (tab book) · Exercises_Scales — pentatonic.pdf",
+  bluesseq:"Ted Greene, Single Note Soloing (sequences) · Jimi Hendrix — Blues",
+};
+const EX_SRC={
+  "Harmonic Minor":"Heavy Metal Guitar p70–71 · Berklee Theory 1 L27–30",
+  "Phrygian Dominant":"Exercises_Scales — minor.pdf (harmonic minor over V) · Heavy Metal Guitar p70–71",
+};
+const PATTERNS={
+  single:{label:"One string, nut to 24",group:"neck",sub:4,bpm:80,usesStr:true,
+    tip:c=>"The scale up the "+c.strName+" string from the nut to the 24th fret and back: two full octaves. Roots ("+c.rootName+") sit at fret "+c.f0+", "+(c.f0+12)+(c.f0+24<=24?" and "+(c.f0+24):"")+". All slides and shifts, no string crossing, so you hear the intervals as fret distances. Pick a different string up top and do it again."},
+  seq4:{label:"4s up the neck",group:"neck",sub:4,bpm:80,
+    tip:c=>"1-2-3-4, 2-3-4-5, 3-4-5-6 … over the full diagonal: one four-note group per beat, starting on the lowest "+c.rootName+" and climbing to the top of the neck. The fingering keeps moving up, so you can't stay in one box."},
+  octaves:{label:"Octave stack",group:"neck",sub:6,bpm:70,
+    tip:c=>"Each six-note cell is played on the lowest two strings, then an octave up two strings higher, then up again. After that it moves up a scale degree and repeats. Same notes in three registers: this connects the octaves."},
+  pedal:{label:"Pedal ascent",group:"neck",sub:4,bpm:90,
+    tip:c=>"Pedal on the lowest "+c.rootName+" against the scale walking up the next string to the top of the neck, then back down. One hand anchored, the other travelling the full length of the string: riff territory that crosses the 12th fret."},
+  diag:{label:"4nps diagonal",group:"neck",sub:4,bpm:80,
+    tip:c=>"Four notes per string from the lowest "+c.rootName+" to the top of the neck. Each new string moves you up a position: the neoclassical diagonal run. Shift with your index finger on the first note of each string."},
+  climb:{label:"Low-string climb",group:"neck",sub:6,bpm:70,
+    tip:c=>"Six notes on the two lowest strings, then start one scale degree higher, through all "+c.L+" positions up to the octave. Accent the first note of every six."},
+  pos:{label:"3nps position",group:"box",sub:3,bpm:80,usesPos:true,
+    tip:c=>"Three notes per string across all "+c.n+" strings, starting on the "+c.deg+" ("+c.note+"). Triplets put one string on each beat. Learn all "+c.L+" positions and you've mapped the whole neck."},
+  link:{label:"Link N → N+1",group:"box",sub:3,bpm:80,usesPos:true,
+    tip:c=>"Up position "+c.pos+", then straight back down position "+c.next+". The hard part is the change between shapes, and that's what this drills. Go through every pair: 1→2, 2→3 … "+c.L+"→1."},
+};
+Object.assign(PATTERNS,{
+  shuffle:{label:"12-bar shuffle (I–IV–V)",group:"bluesR",scale:"Blues",sub:2,bpm:100,swing:true,muted:true,
+    tip:c=>"The boogie line 1–3–5–6–♭7–6–5–3 through a full 12-bar in "+c.rootName+": four bars of I, two of IV ("+c.iv+"), two of I, then V ("+c.v+"), IV, I, V turnaround. Swung 8ths, palm-muted. IV is the same shape one string up; V is that shape two frets higher."},
+  minshuffle:{label:"Minor blues riff (i–iv–v)",group:"bluesR",scale:"Minor Pentatonic",sub:2,bpm:100,swing:true,muted:true,
+    tip:c=>"Minor version of the same 12-bar: 1–♭3–4–5–♭7–5–4–♭3 on each chord ("+c.rootName+"m, "+c.iv+"m, "+c.v+"m). Darker, and closer to what you'd riff in metal."},
+  pentaneck:{label:"Pentatonic boxes, linked",group:"bluesL",scale:"Minor Pentatonic",sub:3,bpm:90,
+    tip:c=>"Minor pentatonic, three notes per string, from the lowest "+c.rootName+" to the top of the neck. Every string slides you into the next box, so you run all five boxes in one line instead of learning them separately."},
+  bluesone:{label:"Blues scale, one string",group:"bluesL",scale:"Blues",sub:4,bpm:80,usesStr:true,
+    tip:c=>"The blues scale along the "+c.strName+" string, nut to fret 24 and back. Make the ♭5 ("+c.b5+") a passing note: slide or pull through it, never land on it."},
+  bluesseq:{label:"Blues scale in 4s",group:"bluesL",scale:"Blues",sub:4,bpm:80,
+    tip:c=>"Four-note groups climbing the blues scale up the neck along the diagonal. Each group hits the ♭5 ("+c.b5+") at a different point in the beat."},
+});
+let gen={pattern:"seq4",pos:1,str:99};
+
+function genRun(){
+  const root=+$("root").value, sc=scaleArr(), L=sc.length, sname=$("scale").value, P=PATTERNS[gen.pattern];
+  const mids=stringMidis(), n=mids.length;           // high→low; string s is mids[s-1]
+  const N=names(), openPc=[...TUNINGS[$("inst").value].options[$("tuning").value]].reverse();
+  const inSc=m=>sc.includes(((m-root)%12+12)%12);
+  const all=[];
+  for(let m=mids[n-1];m<=mids[0]+24;m++) if(inSc(m)) all.push(m);
+  const startIdx=p=>{ const d=sc[p%L]; return all.findIndex(m=>((m-root)%12+12)%12===d)+Math.floor(p/L)*L; };
+  const ok=([,f])=>f>=0&&f<=24;
+  const nps=(p,per,strs)=>{
+    let i=startIdx(p), out=[];
+    for(let k=0;k<strs;k++){ const s=n-k; for(let j=0;j<per&&i<all.length;j++,i++) out.push([s,all[i]-mids[s-1]]); }
+    if(out.length && Math.min(...out.map(x=>x[1]))<0) out=out.map(([s,f])=>[s,f+12]);
+    return out.filter(ok);
+  };
+  const rootFret=s=>{ for(let f=0;f<12;f++) if(((mids[s-1]+f-root)%12+12)%12===0) return f; return 0; };
+  // put 6 consecutive scale notes on a string pair (low string sLo, then sLo-1), 3 + 3,
+  // keeping a note on the lower string if it would fall below the nut on the upper one
+  const pair=(ms,sLo)=>ms.map((m,j)=>{ let s=j<3?sLo:sLo-1; if(m-mids[s-1]<0) s=sLo; return [s,m-mids[s-1]]; });
+  const pos=Math.min(gen.pos,L), p=pos-1, next=pos%L+1, str=Math.min(gen.str,n);
+  let notes=[], label, f0=0;
+  if(gen.pattern==="pos"){ notes=nps(p,3,n); label="Position "+pos; }
+  else if(gen.pattern==="link"){ notes=nps(p,3,n).concat(nps(p+1,3,n).reverse()); label="Position "+pos+" up → "+next+(next===1?" (octave)":"")+" down"; }
+  else if(gen.pattern==="diag"){ notes=nps(0,4,n); label="4nps diagonal"; }
+  else if(gen.pattern==="climb"){ for(let q=0;q<=L;q++) notes=notes.concat(nps(q,3,Math.min(2,n))); label="Low-string climb"; }
+  else if(gen.pattern==="single"){
+    f0=rootFret(str); const up=[];
+    for(let f=0;f<=24;f++) if(inSc(mids[str-1]+f)) up.push([str,f]);
+    notes=up.concat(up.slice(0,-1).reverse()); label="One string ("+N[openPc[str-1]]+"), nut to 24";
+  }
+  else if(gen.pattern==="seq4"){
+    const d=nps(0,4,n); for(let i=0;i+3<d.length;i++) notes=notes.concat(d.slice(i,i+4)); label="4s up the neck";
+  }
+  else if(gen.pattern==="octaves"){
+    const layers=Math.max(1,Math.floor(n/2));
+    for(let q=0;q<L;q++){
+      const i=startIdx(q), cell=all.slice(i,i+6); if(cell.length<6) break;
+      for(let o=0;o<layers;o++){
+        const g=pair(cell.map(m=>m+12*o),n-2*o);
+        if(g.every(ok)) notes=notes.concat(g);
+      }
+    }
+    label="Octave stack";
+  }
+  else if(gen.pattern==="pentaneck"){ notes=nps(0,3,n); label="Pentatonic boxes, linked"; }
+  else if(gen.pattern==="bluesone"){
+    f0=rootFret(str); const up=[]; for(let f=0;f<=24;f++) if(inSc(mids[str-1]+f)) up.push([str,f]);
+    notes=up.concat(up.slice(0,-1).reverse()); label="Blues scale on the "+N[openPc[str-1]]+" string";
+  }
+  else if(gen.pattern==="bluesseq"){ const d=nps(0,4,n); for(let i=0;i+3<d.length;i++) notes=notes.concat(d.slice(i,i+4)); label="Blues scale in 4s"; }
+  else if(gen.pattern==="shuffle"||gen.pattern==="minshuffle"){
+    // one bar = 8 swung 8ths; shape relative to the chord root at (s,f): low string + the string above
+    const r=rootFret(n), maj=gen.pattern==="shuffle";
+    const shape=maj?[[0,0],[0,4],[1,2],[1,4],[1,5],[1,4],[1,2],[0,4]]:[[0,0],[0,3],[0,5],[1,2],[1,5],[1,2],[0,5],[0,3]];
+    const bar=(sLo,f)=>shape.map(([ds,df])=>[sLo-ds,f+df]);
+    const I=bar(n,r), IV=bar(n-1,r), V=bar(n-1,r+2);
+    [I,I,I,I,IV,IV,I,I,V,IV,I,V].forEach(b=>notes=notes.concat(b));
+    label=maj?"12-bar shuffle":"Minor blues riff";
+  }
+  else if(gen.pattern==="pedal"){
+    f0=rootFret(n); const s=n-1, ped=[n,f0], up=[];
+    for(let f=0;f<=24;f++) if(inSc(mids[s-1]+f)) up.push([s,f]);
+    const walk=up.concat(up.slice(0,-1).reverse());
+    walk.forEach(x=>{ notes.push(ped); notes.push(x); });
+    label="Pedal ascent";
+  }
+  const c={n,L,pos,next,deg:DEG[sc[p]],note:nn(root+sc[p]),rootName:nn(root),strName:N[openPc[str-1]],f0,iv:nn(root+5),v:nn(root+7),b5:nn(root+6)};
+  const extra=EX_NOTE[sname]?" "+EX_NOTE[sname](root):"";
+  return {id:"gen",key:root,scale:sname,sub:P.sub,bpm:P.bpm,generated:true,swing:!!P.swing,muted:!!P.muted,
+    name:sname+" — "+label,
+    src:P.group&&P.group.startsWith("blues")?BLUES_SRC[gen.pattern]:EX_SRC[sname]||(EXOTIC.includes(sname)?"Not in the library — built from the scale formula":"Built from the scale formula"),
+    tip:"<b>"+nn(root)+" "+sname+" · "+label+"</b><br>"+P.tip(c)+extra,
+    notes};
+}
+function setGen(o){
+  stop();
+  const wasActive=activeRun==="gen", patChanged=o.pattern&&o.pattern!==gen.pattern;
+  Object.assign(gen,o);
+  const P=PATTERNS[gen.pattern];
+  if(P.scale) $("scale").value=P.scale;
+  else if((!wasActive||patChanged) && !EXOTIC.includes($("scale").value)) $("scale").value="Harmonic Minor";
+  if(!wasActive||patChanged){ $("bpm").value=PATTERNS[gen.pattern].bpm; $("subdiv").value=PATTERNS[gen.pattern].sub; }
+  activeRun="gen"; cur=-1; activeChord=null; showSecDom=false;
+  autoFrets(); render();
+}
+function setExScale(s){ $("scale").value=s; setGen({}); }
+function renderExotic(){
+  const sn=$("scale").value, on=activeRun==="gen", sc=scaleArr(), root=+$("root").value;
+  $("exScales").innerHTML=EXOTIC.map(s=>"<button class='btn ex"+(on&&!PATTERNS[gen.pattern].scale&&sn===s?" on":"")+"' onclick=\"setExScale('"+s+"')\">"+s+"</button>").join("");
+  const pb=g=>Object.entries(PATTERNS).filter(([,p])=>p.group===g).map(([k,p])=>"<button class='btn"+(on&&gen.pattern===k?" on":"")+"' onclick=\"setGen({pattern:'"+k+"'})\">"+p.label+"</button>").join("");
+  $("exPatsNeck").innerHTML=pb("neck"); $("exPatsBox").innerHTML=pb("box");
+  $("bluesRhythm").innerHTML=pb("bluesR"); $("bluesLead").innerHTML=pb("bluesL");
+  const P=PATTERNS[gen.pattern], ex=$("exPos");
+  if(on&&P.usesPos){
+    ex.style.display="flex";
+    ex.innerHTML="<span class='lbl' style='margin:0 4px 0 0'>Position</span>"+
+      sc.map((d,i)=>"<button class='btn pos"+(Math.min(gen.pos,sc.length)===i+1?" on":"")+"' onclick='setGen({pos:"+(i+1)+"})'>"+(i+1)+"<small>"+nn(root+d)+"</small></button>").join("");
+  } else if(on&&P.usesStr){
+    const open=[...TUNINGS[$("inst").value].options[$("tuning").value]].reverse(), n=open.length, cur=Math.min(gen.str,n);
+    ex.style.display="flex";
+    ex.innerHTML="<span class='lbl' style='margin:0 4px 0 0'>String</span>"+
+      open.map((pc,i)=>({s:i+1,pc})).reverse().map(o=>"<button class='btn pos"+(cur===o.s?" on":"")+"' onclick='setGen({str:"+o.s+"})'>"+o.s+"<small>"+nn(o.pc)+"</small></button>").join("");
+  } else ex.style.display="none";
+}
+
+// Practice runs. Notes are [string, fret]; string 1 = high E, 8 = low F#.
+// Written for the 8-string in F# standard; `key` is the root they're written in.
+const RUNS=[
+  {id:"chug",name:"Low F# Phrygian chug",key:6,scale:"Phrygian",sub:4,bpm:120,
+   src:"Guitarist's Guide Ch1 — DrumMode p10 (rhythm as the lead voice)",
+   tip:"Palm-muted 16ths on the open F#. The ♭2 (G) and the ♭5 (C) are the tension notes. Keep the fretting hand loose and let the pick do the work. Lock it in at 120 bpm before you push to 160+.",
+   notes:[[8,0],[8,0],[8,1],[8,0],[8,0],[8,3],[8,0],[8,6],[8,5],[8,0],[8,1],[8,0],[8,0],[8,0],[8,8],[8,7]]},
+  {id:"pedal",name:"Pedal-point string crossing",key:6,scale:"Phrygian",sub:4,bpm:110,
+   src:"Guitarist's Guide Ch2 — Direction p16 · Ted Greene Ch13 voice leading",
+   tip:"Open F# pedal under a Phrygian line on the B string (D–C#–B, up to the ♭2 G). Crossing between the two lowest strings is the first thing to get clean on an 8. Mute the F# with your picking-hand palm while the B string rings.",
+   notes:[[8,0],[7,3],[8,0],[7,2],[8,0],[7,0],[8,0],[7,2],[8,0],[7,3],[8,0],[7,5],[8,0],[7,8],[8,0],[7,5]]},
+  {id:"hm",name:"F# harmonic minor 3-nps (all 8 strings)",key:6,scale:"Harmonic Minor",sub:6,bpm:70,
+   src:"Heavy Metal Guitar p70–71 · Berklee Theory 1 L27",
+   tip:"Three notes per string from low F# to high A, 24 notes covering three octaves. Accent the first note of each six. The E# (F) leading tone is what gives it the neoclassical sound. Turn on Up & back for a full workout.",
+   notes:[[8,0],[8,2],[8,3],[7,0],[7,2],[7,3],[6,1],[6,2],[6,4],[5,0],[5,2],[5,4],
+          [4,0],[4,3],[4,4],[3,1],[3,2],[3,4],[2,2],[2,3],[2,6],[1,2],[1,4],[1,5]]},
+  {id:"trane",name:"Coltrane cells, low register",key:6,scale:"Aeolian (Natural Minor)",sub:4,bpm:100,
+   src:"John Coltrane — Patterns (1-2-3-5 cell)",
+   tip:"One four-note cell played down F#m–E–D–C#7 on the F# and B strings. Up past the 7th fret the low strings speak clearly. Over C#7, the D# and E# pull back home to F#m.",
+   notes:[[8,12],[8,14],[8,15],[7,14],[8,10],[8,12],[8,14],[7,12],[8,8],[8,10],[8,12],[7,10],[8,7],[8,9],[8,11],[7,9]]},
+  {id:"encl",name:"Chromatic enclosures, F#m",key:6,scale:"Aeolian (Natural Minor)",sub:3,bpm:90,
+   src:"Liebman ii-V7-I Patterns · Martino, Linear Expressions Phase III",
+   tip:"Hit each chord tone from a half step above, then a half step below, then land on it: C#, then A, then F#. Walking the arpeggio down across strings 6, 7 and 8 builds low-string accuracy.",
+   notes:[[6,10],[6,8],[6,9],[7,11],[7,9],[7,10],[8,13],[8,11],[8,12]]},
+  {id:"wt",name:"Whole-tone block shift",key:6,scale:"Whole Tone",sub:4,bpm:90,
+   src:"Modern Whole Tone Concepts (Umble) · Berklee Theory 1 L19",
+   tip:"A seven-note shape on strings 7, 6 and 5 that only moves in whole steps. The scale is symmetric, so every shift is still F# whole tone. Played as 16ths, the seven-note groups roll over the beat.",
+   notes:[[7,7],[7,9],[6,6],[6,8],[5,5],[5,7],[5,9],
+          [7,9],[7,11],[6,8],[6,10],[5,7],[5,9],[5,11],
+          [7,11],[7,13],[6,10],[6,12],[5,9],[5,11],[5,13]]},
+  {id:"dim",name:"Diminished tension → F#m",key:1,scale:"Diminished (H-W)",sub:3,bpm:90,
+   src:"Exercises_Scales — minor.pdf, dominant.pdf",
+   tip:"Half-whole diminished from C# (the V7♭9 sound), resolving to A, the ♭3 of F#m. The pattern repeats every minor third, so slide the whole shape up 3 frets for an instant sequence.",
+   notes:[[7,2],[7,3],[7,5],[6,1],[6,3],[6,4],[5,1],[5,2],[5,4],[4,7]]},
+  {id:"alt",name:"Altered (D melodic minor) → F#m",key:2,scale:"Melodic Minor",sub:4,bpm:90,
+   src:"Exercises_Scales — etude05.pdf",
+   tip:"C# altered is D melodic minor played from C#. Every tension over C#7 (♭9, ♯9, ♭5, ♯5) shows up before the line lands on A. This is the outside-then-home sound in Revocation-style leads.",
+   notes:[[7,2],[7,3],[7,5],[6,1],[6,3],[6,5],[5,2],[5,4],[5,5],[5,4],[5,2],[6,5]]},
+];
+
+let flats=false, degrees=false, showAll=false, mode="tri", activeChord=null, showSecDom=false, activeSecDom=null;
+let activeRun=null, loop=true, updown=false, dist=true, click=false, cur=-1;
+
+const $=(id)=>document.getElementById(id);
+const names=()=>flats?FLAT:SHARP;
+function scaleArr(){
+  const n=$("scale").value;
+  for(const g of Object.values(SCALES)) if(g[n]) return g[n];
+  return [0,2,4,5,7,9,11];
+}
+function clearChord(){ activeChord=null; }
+function setMode(m){ mode=m; activeChord=null; render(); }
+function applyRig(i){
+  const r=RIGS[i];
+  $("inst").value=r.inst; fillTunings(); $("tuning").value=r.tuning;
+  if(!activeRun||activeRun==="gen") $("root").value=r.root;
+  clearChord(); autoFrets(); render();
+}
+function onInst(){ fillTunings(); clearChord(); autoFrets(); render(); }
+function fillTunings(){
+  const t=$("tuning"); t.innerHTML="";
+  Object.keys(TUNINGS[$("inst").value].options).forEach(k=>{
+    const o=document.createElement("option"); o.textContent=k; t.appendChild(o);
+  });
+}
+function fillRoots(){
+  const r=$("root"); const cur=r.value===""?6:+r.value; r.innerHTML="";
+  names().forEach((n,i)=>{const o=document.createElement("option");o.value=i;o.textContent=n;r.appendChild(o);});
+  r.value=cur;
+}
+
+/* ---------- runs ---------- */
+function runObj(){ return activeRun==="gen"?genRun():(RUNS.find(r=>r.id===activeRun)||null); }
+function transposed(run){
+  if(run.generated) return run.notes;
+  let d=((+$("root").value)-run.key+12)%12; if(d>6) d-=12;
+  let ns=run.notes.map(([s,f])=>[s,f+d]);
+  const mn=Math.min(...ns.map(n=>n[1])), mx=Math.max(...ns.map(n=>n[1]));
+  if(mn<0) ns=ns.map(([s,f])=>[s,f+12]); else if(mx>24) ns=ns.map(([s,f])=>[s,f-12]);
+  return ns;
+}
+function stringMidis(){ // high→low, matches board rows
+  const inst=$("inst").value, tun=$("tuning").value, arr=TUNINGS[inst].options[tun];
+  const out=[LOWMIDI[inst][tun]];
+  for(let i=1;i<arr.length;i++){ let m=out[i-1]+1; while(((m%12)+12)%12!==arr[i]) m++; out.push(m); }
+  return out.reverse();
+}
+function sequence(){
+  const run=runObj(); if(!run) return [];
+  const mids=stringMidis(), n=mids.length;
+  let seq=transposed(run).filter(([s])=>s<=n).map(([s,f])=>({s,f,key:(s-1)+","+f,midi:mids[s-1]+f}));
+  if(updown && seq.length>2) seq=seq.concat(seq.slice(1,-1).reverse());
+  return seq;
+}
+function autoFrets(){
+  const run=runObj(); if(!run) return;
+  const fs=transposed(run).map(n=>n[1]); if(!fs.length) return;
+  const mn=Math.min(...fs), mx=Math.max(...fs);
+  const pick=Object.entries(RANGES).find(([k,[a,b]])=>mn>=a&&mx<=b);
+  $("frets").value=pick?pick[0]:"Full 24";
+}
+function selectRun(id){
+  stop();
+  activeRun=id; cur=-1;
+  const run=runObj();
+  if(run){
+    $("root").value=run.key; $("scale").value=run.scale;
+    $("bpm").value=run.bpm; $("subdiv").value=run.sub;
+    activeChord=null; showSecDom=false; autoFrets();
+  }
+  render();
+}
+function renderRuns(){
+  renderExotic();
+  const n=TUNINGS[$("inst").value].options[$("tuning").value].length;
+  $("runs").innerHTML=RUNS.map(r=>{
+    const need=Math.max(...r.notes.map(x=>x[0]));
+    return "<button class='runcard"+(activeRun===r.id?" on":"")+"' onclick=\"selectRun('"+r.id+"')\">"+
+      "<div class='nm'>"+r.name+"</div><div class='sm'>"+r.src.split(" · ")[0]+"</div>"+
+      (need>n?"<div class='need'>Needs "+need+" strings</div>":"")+"</button>";
+  }).join("");
+  const run=runObj();
+  $("runpanel").style.display=run?"block":"none";
+  if(!run) return;
+  $("runinfo").innerHTML="<p class='tip'>"+run.tip+"</p><div class='src'>Source: "+run.src+"</div>";
+  const n2=stringMidis().length, need=Math.max(...run.notes.map(x=>x[0]));
+  $("runwarn").textContent=need>n2?"This run uses string "+need+"; notes on strings you don't have are skipped. Switch to the Alpha 8.":"";
+  $("oBpm").textContent=$("bpm").value; $("bpmRead").textContent=$("bpm").value;
+  ["bLoop","bDir","bDist","bClick"].forEach((id,i)=>$(id).className="btn"+([loop,updown,dist,click][i]?" on":""));
+  $("bPlay").textContent=playing?"■ Stop":"▶ Play";
+  $("tab").textContent=tabText();
+}
+function tabText(){
+  const seq=sequence(); if(!seq.length) return "";
+  const open=[...TUNINGS[$("inst").value].options[$("tuning").value]].reverse();
+  const run=runObj(), sub=run&&run.swing?8:+$("subdiv").value, N=names();
+  const lines=open.map(pc=>(N[pc]+" ").slice(0,2)+"|");
+  seq.forEach((n,i)=>{
+    open.forEach((_,si)=>{
+      const t=(si===n.s-1)?String(n.f):"";
+      lines[si]+=(t+"---").slice(0,3);
+      if((i+1)%sub===0) lines[si]+="|";
+    });
+  });
+  return lines.join("\n");
+}
+
+/* ---------- audio ---------- */
+let actx=null, bus=null, gate=null, playing=false, passStart=0, passEnd=0, raf=0, seqNow=[];
+function makeBus(){
+  const comp=actx.createDynamicsCompressor(); comp.connect(actx.destination);
+  const lp=actx.createBiquadFilter(); lp.type="lowpass"; lp.frequency.value=3200; lp.Q.value=0.8; lp.connect(comp);
+  const sh=actx.createWaveShaper(), k=70, c=new Float32Array(2048);
+  for(let i=0;i<2048;i++){const x=i/1024-1; c[i]=(1+k)*x/(1+k*Math.abs(x));}
+  sh.curve=c; sh.oversample="2x";
+  const pre=actx.createGain(); pre.gain.value=1.6; pre.connect(sh); sh.connect(lp);
+  const post=actx.createGain(); post.gain.value=0.18; lp.disconnect(); lp.connect(post); post.connect(comp);
+  const clean=actx.createGain(); clean.gain.value=0.55; clean.connect(comp);
+  bus={dist:pre,clean};
+}
+function pluck(midi,t,d,muted){
+  const f=440*Math.pow(2,(midi-69)/12);
+  const g=actx.createGain(), o1=actx.createOscillator(), o2=actx.createOscillator(), lp=actx.createBiquadFilter();
+  o1.type="sawtooth"; o2.type="square"; o1.frequency.value=f; o2.frequency.value=f*1.003;
+  lp.type="lowpass"; lp.frequency.setValueAtTime(Math.min(f*8,6000),t); lp.frequency.exponentialRampToValueAtTime(Math.max(f*1.5,200),t+d);
+  const len=muted?Math.min(d*0.9,0.12):Math.max(d*1.4,0.15);
+  g.gain.setValueAtTime(0.0001,t); g.gain.linearRampToValueAtTime(0.35,t+0.004); g.gain.exponentialRampToValueAtTime(0.0008,t+len);
+  o1.connect(lp); o2.connect(lp); lp.connect(g); g.connect(dist?gate.dist:gate.clean);
+  o1.start(t); o2.start(t); o1.stop(t+len+0.05); o2.stop(t+len+0.05);
+}
+function tick(t,acc){
+  const o=actx.createOscillator(), g=actx.createGain();
+  o.frequency.value=acc?1600:1000; g.gain.setValueAtTime(0.25,t); g.gain.exponentialRampToValueAtTime(0.001,t+0.04);
+  o.connect(g); g.connect(gate.clean); o.start(t); o.stop(t+0.05);
+}
+function openGate(){
+  if(gate){ try{gate.dist.disconnect();gate.clean.disconnect();}catch(e){} }
+  const d=actx.createGain(), c=actx.createGain(); d.connect(bus.dist); c.connect(bus.clean); gate={dist:d,clean:c};
+}
+function stepDur(){ return 60/(+$("bpm").value)/(+$("subdiv").value); }
+let times=[];
+function stepTimes(len){ // offsets of each note from the start of the pass; swung 8ths when the run asks for it
+  const run=runObj(), sub=+$("subdiv").value, beat=60/(+$("bpm").value), d=stepDur();
+  const sw=run&&run.swing&&sub===2;
+  const out=[]; for(let i=0;i<=len;i++) out.push(sw?Math.floor(i/2)*beat+(i%2?beat*2/3:0):i*d);
+  if(sw&&len%2) out[len]=Math.ceil(len/2)*beat;
+  return out;
+}
+function schedule(t0){
+  seqNow=sequence(); const sub=+$("subdiv").value;
+  const run=runObj(), low=stringMidis().length;
+  times=stepTimes(seqNow.length);
+  seqNow.forEach((n,i)=>pluck(n.midi,t0+times[i],times[i+1]-times[i],
+    run&&((run.id==="chug"&&n.s===8)||run.muted)));
+  if(click) for(let i=0;i<seqNow.length;i+=sub) tick(t0+times[i],i===0);
+  passStart=t0; passEnd=t0+times[seqNow.length];
+}
+function frame(){
+  if(!playing) return;
+  const t=actx.currentTime;
+  if(t>=passEnd-0.05){ if(loop) schedule(passEnd); else if(t>=passEnd){ stop(); return; } }
+  let i=-1; const el=t-passStart; while(i+1<seqNow.length&&times[i+1]<=el) i++;
+  if(i!==cur && i>=0 && i<seqNow.length){ cur=i; renderBoard(); }
+  raf=requestAnimationFrame(frame);
+}
+function start(){
+  try{
+    actx=actx||new (window.AudioContext||window.webkitAudioContext)();
+    if(!bus) makeBus();
+    actx.resume();
+  }catch(e){ $("runwarn").textContent="Audio is blocked in this view. The board still steps with ◀ ▶."; return; }
+  if(!sequence().length) return;
+  openGate(); playing=true; cur=-1; schedule(actx.currentTime+0.12); renderRuns(); frame();
+}
+function stop(){ playing=false; cancelAnimationFrame(raf); if(gate){ try{gate.dist.disconnect();gate.clean.disconnect();}catch(e){} gate=null; } renderRuns(); }
+function step(dir){
+  stop(); const seq=sequence(); if(!seq.length) return;
+  cur=cur<0?(dir>0?0:seq.length-1):(cur+dir+seq.length)%seq.length;
+  try{ actx=actx||new (window.AudioContext||window.webkitAudioContext)(); if(!bus) makeBus(); actx.resume();
+    openGate(); pluck(seq[cur].midi,actx.currentTime+0.02,0.35,false);}catch(e){}
+  renderBoard();
+}
+
+/* ---------- scale + chords (existing tool) ---------- */
+function diatonic(scale,root){
+  if(scale.length!==7) return null;
+  return scale.map((_,i)=>{
+    const r=scale[i];
+    const third=(scale[(i+2)%7]-r+12)%12, fifth=(scale[(i+4)%7]-r+12)%12, sev=(scale[(i+6)%7]-r+12)%12;
+    const pc=(root+r)%12;
+    const q = mode==="sev" ? (SEVENTHS[third+","+fifth+","+sev]??"") : (TRIADS[third+","+fifth]??"");
+    const tones = mode==="sev" ? [pc,(pc+third)%12,(pc+fifth)%12,(pc+sev)%12] : [pc,(pc+third)%12,(pc+fifth)%12];
+    return {label:ROMAN[i], name:names()[pc]+q, tones};
+  });
+}
+function secondaryDominantChords(root,scale){
+  if(scale.length!==7) return null;
+  return scale.map((_,i)=>{
+    const targetRoot=(root+scale[i])%12, domRoot=(targetRoot+7)%12;
+    return {label:"V7/"+ROMAN[i], name:names()[domRoot]+"7", target:names()[targetRoot],
+      targetTones:[targetRoot,(targetRoot+4)%12,(targetRoot+7)%12],
+      tones:[domRoot,(domRoot+4)%12,(domRoot+7)%12,(domRoot+10)%12]};
+  });
+}
+function toggleSecondaryDominants(){ showSecDom=!showSecDom; activeSecDom=null; render(); }
+
+function renderBoard(){
+  const N=names(), root=+$("root").value, scale=scaleArr();
+  const scaleSet=new Set(scale.map(s=>(root+s)%12));
+  const chords=diatonic(scale,root);
+  const secdoms=showSecDom?secondaryDominantChords(root,scale):null;
+  const chordSet=(activeChord!==null&&chords)?new Set(chords[activeChord].tones):null;
+  const secdomSet=(activeSecDom!==null&&secdoms)?new Set([...secdoms[activeSecDom].tones,...secdoms[activeSecDom].targetTones]):null;
+  let runMap=null, nowKey=null;
+  if(activeRun){
+    runMap=new Map();
+    const seq=sequence();
+    seq.forEach((n,i)=>{ if(!runMap.has(n.key)) runMap.set(n.key,i+1); });
+    if(cur>=0&&seq[cur]) nowKey=seq[cur].key;
+  }
+  const [f0,f1]=RANGES[$("frets").value];
+  const strings=[...TUNINGS[$("inst").value].options[$("tuning").value]].reverse();
+  let html="";
+  strings.forEach((open,si)=>{
+    html+="<tr><td class='sname'>"+N[open]+"</td>";
+    for(let f=f0;f<=f1;f++){
+      const pc=(open+f)%12, inScale=scaleSet.has(pc), isRoot=pc===root%12, k=si+","+f;
+      const txt=degrees?DEG[(pc-root+12)%12]:N[pc];
+      let cell="<div class='note'></div>";
+      if(runMap){
+        if(runMap.has(k)) cell="<div class='note run"+(isRoot?" rr":"")+(k===nowKey?" now":"")+"'>"+txt+"<sup>"+runMap.get(k)+"</sup></div>";
+        else if(inScale) cell="<div class='note "+(isRoot?"root":"tone")+" dimmed'>"+txt+"</div>";
+        else if(showAll) cell="<div class='note ghost'>"+N[pc]+"</div>";
+      } else if(secdomSet){
+        cell="<div class='note "+(isRoot?"root":"tone")+(secdomSet.has(pc)?" chordlit":" dimmed")+"'>"+txt+"</div>";
+      } else if(inScale){
+        let cls=isRoot?"note root":"note tone";
+        if(chordSet){ chordSet.has(pc) ? (isRoot||(cls+=" chordlit")) : cls+=" dimmed"; }
+        cell="<div class='"+cls+"'>"+txt+"</div>";
+      } else if(showAll){
+        cell="<div class='note ghost'>"+N[pc]+"</div>";
+      }
+      html+="<td class='"+(f===0?"nut":"")+"'>"+cell+"</td>";
+    }
+    html+="</tr>";
+  });
+  html+="<tr><td class='sname'></td>";
+  for(let f=f0;f<=f1;f++){
+    const oct=f%12===0&&f!==0, mk=MARKERS.has(f);
+    html+="<td class='fnum "+(oct?"oct":mk?"mark":"")+"'>"+f+(oct?" ●●":mk?" ●":"")+"</td>";
+  }
+  html+="</tr>";
+  const board=$("board");
+  board.innerHTML=html;
+  board.style.minWidth=((f1-f0+1)*44+30)+"px";
+}
+
+function render(){
+  fillRoots();
+  const root=+$("root").value, scale=scaleArr();
+  const chords=diatonic(scale,root), secdoms=showSecDom?secondaryDominantChords(root,scale):null;
+  $("bFlats").className="btn"+(flats?" on":"");
+  $("bDeg").className="btn"+(degrees?" on":"");
+  $("bAll").className="btn"+(showAll?" on":"");
+  $("bOff").className="btn"+(activeRun?"":" on");
+  $("bTri").className="btn"+(mode==="tri"?" on":"");
+  $("bSev").className="btn"+(mode==="sev"?" on":"");
+  $("bClr").style.display=activeChord!==null?"inline-block":"none";
+  $("bSecDom").className="btn"+(showSecDom?" on":"");
+  const inst=$("inst").value, tun=$("tuning").value;
+  RIGS.forEach((r,i)=>$("rig"+i).className="btn rig"+(r.inst===inst&&r.tuning===tun?" on":""));
+  renderBoard(); renderRuns();
+  const cdiv=$("chords");
+  if(chords){
+    cdiv.className="chordgrid";
+    cdiv.innerHTML=chords.map((c,i)=>"<div class='chordcard"+(activeChord===i?" on":"")+"' onclick='toggleChord("+i+")'><div class='deg'>"+c.label+"</div><div class='nm'>"+c.name+"</div></div>").join("");
+  } else {
+    cdiv.className="";
+    cdiv.innerHTML="<div class='nochords'>Diatonic chords only apply to 7-note scales. "+$("scale").value+" has "+scale.length+" notes, so treat it as a linear/melodic device instead.</div>";
+  }
+  const sddiv=$("secdom");
+  if(showSecDom&&secdoms){
+    sddiv.className="chordgrid";
+    sddiv.innerHTML=secdoms.map((sd,i)=>"<div class='chordcard"+(activeSecDom===i?" on":"")+"' onclick='toggleSecDom("+i+")'><div class='deg'>"+sd.label+"</div><div class='nm'>"+sd.name+"<br><span style='font-size:11px;color:var(--dim)'>→"+sd.target+"</span></div></div>").join("");
+  } else { sddiv.className=""; sddiv.innerHTML=""; }
+}
+function toggleChord(i){ activeRun=null; stop(); activeChord=activeChord===i?null:i; render(); }
+function toggleSecDom(i){ activeRun=null; stop(); activeSecDom=activeSecDom===i?null:i; render(); }
+
+function init(){
+  const inst=$("inst");
+  Object.entries(TUNINGS).forEach(([k,v])=>{const o=document.createElement("option");o.value=k;o.textContent=v.label;inst.appendChild(o);});
+  inst.value="guitar8"; fillTunings(); $("tuning").value="Standard F#";
+  const scale=$("scale");
+  Object.entries(SCALES).forEach(([g,m])=>{
+    const og=document.createElement("optgroup"); og.label=g;
+    Object.keys(m).forEach(s=>{const o=document.createElement("option");o.textContent=s;og.appendChild(o);});
+    scale.appendChild(og);
+  });
+  scale.value="Aeolian (Natural Minor)";
+  $("bPlay").onclick=()=>playing?stop():start();
+  $("bPrev").onclick=()=>step(-1);
+  $("bNext").onclick=()=>step(1);
+  $("bLoop").onclick=()=>{loop=!loop;renderRuns();};
+  $("bDir").onclick=()=>{updown=!updown;cur=-1;if(playing){stop();start();}else render();};
+  $("bDist").onclick=()=>{dist=!dist;renderRuns();};
+  $("bClick").onclick=()=>{click=!click;renderRuns();};
+  $("bpm").oninput=()=>{$("oBpm").textContent=$("bpm").value; $("bpmRead").textContent=$("bpm").value; if(playing){stop();start();}};
+  const nudge=d=>{ const b=$("bpm"); b.value=Math.max(+b.min,Math.min(+b.max,+b.value+d)); b.oninput(); };
+  $("bSlow").onclick=()=>nudge(-4); $("bFast").onclick=()=>nudge(4);
+  $("subdiv").onchange=()=>{if(playing){stop();start();} else renderRuns();};
+  $("bCopy").onclick=()=>{
+    try{ navigator.clipboard.writeText($("tab").textContent).then(()=>{$("bCopy").textContent="Copied";setTimeout(()=>$("bCopy").textContent="Copy tab",1400);},()=>{$("bCopy").textContent="Select & copy";}); }
+    catch(e){ $("bCopy").textContent="Select & copy"; }
+  };
+  document.addEventListener("keydown",e=>{
+    if(!activeRun||e.target.tagName==="SELECT"||e.target.tagName==="INPUT") return;
+    if(e.key===" "){e.preventDefault(); playing?stop():start();}
+    if(e.key==="ArrowRight") step(1);
+    if(e.key==="ArrowLeft") step(-1);
+  });
+  $("root").innerHTML="<option value='6'>F#</option>"; $("root").value=6;
+  let lay=""; try{ lay=localStorage.getItem("fbLayout")||""; }catch(e){}
+  setLayout(lay); setTab("ex");
+  setGen({pattern:"seq4"});
+}
+function setLayout(l){
+  document.body.className=l;
+  document.querySelectorAll("#laybar .btn").forEach(b=>b.classList.toggle("on",b.dataset.lay===l));
+  try{ localStorage.setItem("fbLayout",l); }catch(e){}
+}
+function setTab(t){
+  document.querySelectorAll(".tabbed").forEach(c=>c.classList.toggle("show",c.dataset.tab===t));
+  document.querySelectorAll("#tabs .btn").forEach(b=>b.classList.toggle("on",b.dataset.tab===t));
+}
+init();
+</script>
+</body>
+</html>
