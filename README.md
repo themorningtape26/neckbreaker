@@ -11,7 +11,9 @@ A single-file, no-dependency fretboard practice tool for extended-range metal gu
 - **Practice runs:** drills tied to a personal lesson library.
 - **Playback:** the board lights up the run as it plays, with distortion or clean tone, a click, loop, up & back, and a tab you can copy.
 - **Scale tools:** diatonic triads and 7ths, plus secondary dominants.
-- **Layouts:** Classic, A · Thumb bar, B · Board-first and C · Stomp.
+- **Mobile-first V2:** board-first layout, compact setup selectors, and collapsible practice notes and scale tools. Play, stepping and tempo stay at the bottom of portrait phones.
+- **Fret ranges:** full neck or a closer 13-fret view in either orientation; your range stays selected when rotating the phone.
+- **Rig compatibility:** warnings stay visible beside playback. Runs with no notes available on your rig disable playback; partially compatible runs explain which notes are skipped.
 
 Every pattern is generated for the current rig, tuning and key.
 
